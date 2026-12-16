@@ -1,4 +1,10 @@
-from src.assistant import answer_question
+from unittest.mock import Mock
+
+import pytest
+from openai import APIConnectionError
+
+import src.assistant as assistant
+from src.assistant import NO_ANSWER_MESSAGE, answer_question, generate_answer
 from src.retriever import retrieve_relevant_entries
 from src.rules import (
     check_escalation,
@@ -119,11 +125,68 @@ def test_kyc_question_is_retrieved():
     assert any("what is kyc" in question for question in questions)
 
 
-def test_unknown_question_does_not_use_ai():
+def test_unknown_question_does_not_use_ai(fake_client):
     result = answer_question("Can I use DemoFin to buy a house?")
 
     assert result["escalated"] is False
     assert "don't have that information" in result["answer"].lower()
+    assert fake_client.responses.calls == []
+
+
+def test_escalated_question_does_not_use_ai(fake_client):
+    result = answer_question("My payment is stuck.")
+
+    assert result["escalated"] is True
+    assert result["answer"].startswith("I'll escalate this to a human")
+    assert fake_client.responses.calls == []
+
+
+def test_faq_question_is_answered_from_retrieved_entries(fake_client):
+    fake_client.responses.output_text = "  KYC means Know Your Customer.  "
+
+    result = answer_question("What is KYC?")
+
+    assert result == {
+        "answer": "KYC means Know Your Customer.",
+        "escalated": False,
+        "reason": None,
+    }
+
+    assert len(fake_client.responses.calls) == 1
+    call = fake_client.responses.calls[0]
+
+    assert call["model"] == assistant.MODEL
+    assert call["instructions"] == assistant.SYSTEM_PROMPT
+    assert "What is KYC?" in call["input"]
+    assert "Know Your Customer: the identity and business checks" in call["input"]
+
+
+def test_api_error_falls_back_to_best_faq_answer(fake_client):
+    fake_client.responses.error = APIConnectionError(request=Mock())
+    entries = retrieve_relevant_entries("What is KYC?")
+
+    answer = generate_answer("What is KYC?", entries)
+
+    assert answer == entries[0]["answer"]
+
+
+def test_empty_model_output_falls_back_to_best_faq_answer(fake_client):
+    fake_client.responses.output_text = "   "
+    entries = retrieve_relevant_entries("What is KYC?")
+
+    answer = generate_answer("What is KYC?", entries)
+
+    assert answer == entries[0]["answer"]
+
+
+def test_generate_answer_without_entries_refuses(fake_client):
+    assert generate_answer("Anything", []) == NO_ANSWER_MESSAGE
+    assert fake_client.responses.calls == []
+
+
+def test_missing_api_key_raises_clear_error():
+    with pytest.raises(RuntimeError, match="OPENAI_API_KEY"):
+        assistant.get_client()
 
 
 def test_empty_question_is_not_escalated():
