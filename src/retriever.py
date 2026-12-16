@@ -1,5 +1,9 @@
-from pathlib import Path
 import re
+from pathlib import Path
+from typing import Optional
+
+
+FaqEntry = dict[str, Optional[str]]
 
 
 FAQ_PATH = Path(__file__).parent.parent / "data" / "faq.md"
@@ -16,7 +20,7 @@ STOP_WORDS = {
 }
 
 
-def load_faq():
+def load_faq() -> str:
     """Load the FAQ document."""
 
     if not FAQ_PATH.exists():
@@ -27,11 +31,11 @@ def load_faq():
     return FAQ_PATH.read_text(encoding="utf-8")
 
 
-def split_into_entries(faq_text):
+def split_into_entries(faq_text: str) -> list[FaqEntry]:
     """Split the FAQ into individual question-answer entries."""
 
-    entries = []
-    current_category = None
+    entries: list[FaqEntry] = []
+    current_category: Optional[str] = None
 
     for line in faq_text.splitlines():
         line = line.strip()
@@ -58,13 +62,13 @@ def split_into_entries(faq_text):
     return entries
 
 
-def get_faq_entries():
+def get_faq_entries() -> list[FaqEntry]:
     """Load and parse the FAQ."""
 
     return split_into_entries(load_faq())
 
 
-def tokenize(text):
+def tokenize(text: str) -> set[str]:
     """Extract meaningful lowercase words."""
 
     words = re.findall(r"[a-zA-Z0-9]+", text.lower())
@@ -76,7 +80,9 @@ def tokenize(text):
     }
 
 
-def retrieve_relevant_entries(question, top_k=3):
+def retrieve_relevant_entries(
+    question: str, top_k: int = 3
+) -> list[FaqEntry]:
     """
     Retrieve FAQ entries using keyword overlap.
 
@@ -89,7 +95,7 @@ def retrieve_relevant_entries(question, top_k=3):
     if not question_words:
         return []
 
-    scored_entries = []
+    scored_entries: list[tuple[float, int, FaqEntry]] = []
 
     for entry in entries:
 
@@ -117,7 +123,7 @@ def retrieve_relevant_entries(question, top_k=3):
         reverse=True
     )
 
-    results = []
+    results: list[FaqEntry] = []
 
     for similarity, score, entry in scored_entries:
 

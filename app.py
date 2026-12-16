@@ -1,5 +1,8 @@
-from flask import Flask, request, jsonify, render_template_string
-from src.assistant import answer_question
+from flask import Flask, jsonify, render_template_string, request
+from flask.typing import ResponseReturnValue
+
+from src.assistant import answer_question, get_client
+from src.logger import log_exchange
 
 app = Flask(__name__)
 
@@ -107,49 +110,48 @@ HTML = """
 """
 
 
-def convert_to_text(result):
-    """Convert any assistant response into readable text."""
-    while isinstance(result, dict):
-        if "answer" in result:
-            result = result["answer"]
-        elif "response" in result:
-            result = result["response"]
-        elif "message" in result:
-            result = result["message"]
-        else:
-            result = str(result)
-            break
-
-    return str(result)
-
-
 @app.route("/", methods=["GET"])
-def home():
+def home() -> str:
     return render_template_string(HTML)
 
 
 @app.route("/ask", methods=["POST"])
-def ask():
-    data = request.get_json(silent=True) or {}
-    question = data.get("question", "").strip()
+def ask() -> ResponseReturnValue:
+    data = request.get_json(silent=True)
+    question = data.get("question") if isinstance(data, dict) else None
 
-    if not question:
+    if not isinstance(question, str) or not question.strip():
         return jsonify({"error": "Please provide a question"}), 400
+
+    question = question.strip()
 
     try:
         result = answer_question(question)
-        answer = convert_to_text(result)
-
-        return jsonify({
-            "question": question,
-            "answer": answer
-        })
 
     except Exception:
+        app.logger.exception("Failed to answer question")
+
         return jsonify({
             "error": "An internal error occurred while processing your question."
         }), 500
 
+    log_exchange(
+        question=question,
+        answer=result["answer"],
+        escalated=result["escalated"],
+        reason=result["reason"],
+    )
+
+    return jsonify({
+        "question": question,
+        "answer": result["answer"],
+        "escalated": result["escalated"],
+        "reason": result["reason"],
+    })
+
 
 if __name__ == "__main__":
+    # Fail fast on a missing API key instead of on the first FAQ question.
+    get_client()
+
     app.run(host="0.0.0.0", port=5000, debug=False)

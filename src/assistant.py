@@ -185,6 +185,7 @@ def main() -> None:
             question=question,
             answer=result["answer"],
             escalated=result["escalated"],
+            reason=result["reason"],
         )
 
         print(f"\nAssistant: {result['answer']}")

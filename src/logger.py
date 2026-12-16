@@ -2,7 +2,7 @@ import json
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 
 LOG_PATH = Path(__file__).resolve().parent.parent / "logs" / "exchanges.jsonl"
@@ -14,6 +14,7 @@ def log_exchange(
     question: str,
     answer: str,
     escalated: bool,
+    reason: Optional[str] = None,
 ) -> bool:
     """
     Store one customer interaction in JSONL format.
@@ -24,6 +25,7 @@ def log_exchange(
         question: The customer's question.
         answer: The assistant's response.
         escalated: Whether the interaction was escalated to a human.
+        reason: Why the interaction was escalated, if it was.
 
     Returns:
         True if the exchange was logged successfully, otherwise False.
@@ -33,6 +35,7 @@ def log_exchange(
         "question": question.strip(),
         "answer": answer.strip(),
         "escalated": bool(escalated),
+        "reason": reason,
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
