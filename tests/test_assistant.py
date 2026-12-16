@@ -96,6 +96,61 @@ def test_amount_extraction_without_amount():
     assert extract_amount("What is KYC?") is None
 
 
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("$50k", 50_000.0),
+        ("$75K", 75_000.0),
+        ("$1.5m", 1_500_000.0),
+        ("75k USD", 75_000.0),
+        ("2 million dollars", 2_000_000.0),
+        ("transfer 60k", 60_000.0),
+        ("$50,000.01", 50_000.01),
+        ("transfer 50,000.01", 50_000.01),
+        ("$75,000.", 75_000.0),
+    ],
+)
+def test_amount_extraction_formats(text, expected):
+    assert extract_amount(text) == pytest.approx(expected)
+
+
+def test_amount_extraction_returns_largest_amount():
+    question = "I have $100 in my account but need to send $75,000."
+
+    assert extract_amount(question) == 75_000.0
+
+
+def test_amount_extraction_ignores_lone_dollar_sign_and_comma():
+    assert extract_amount("Is $, a valid amount?") is None
+
+
+def test_shorthand_amount_above_threshold_is_escalated():
+    result = check_escalation("Can I send $75k to a supplier?")
+
+    assert result["escalate"] is True
+    assert "50,000" in result["reason"]
+
+
+def test_shorthand_amount_at_threshold_is_not_escalated():
+    result = check_escalation("Can I send $50k to a supplier?")
+
+    assert result["escalate"] is False
+
+
+def test_amount_just_above_threshold_is_escalated():
+    result = check_escalation("I want to transfer $50,000.01.")
+
+    assert result["escalate"] is True
+
+
+def test_large_amount_is_escalated_when_smaller_amount_comes_first():
+    result = check_escalation(
+        "My balance is $100 and I want to transfer $75,000."
+    )
+
+    assert result["escalate"] is True
+
+
 def test_complaint_detection():
     assert contains_complaint("I am unhappy with the service.") is True
 

@@ -139,47 +139,89 @@ def contains_transaction_problem(question: str) -> bool:
     )
 
 
+# A number such as 75000, 75,000 or 75,000.50. It must start with a digit,
+# so a lone comma after a dollar sign is not treated as an amount.
+_NUMBER = r"(?P<number>\d[\d,]*(?:\.\d+)?)"
+
+# Optional shorthand after the number: "50k", "1.5m", "2 million".
+# Single-letter forms must follow the number directly ("50k", not "50 k").
+_MULTIPLIER = (
+    r"(?:\s*(?P<word>thousand|million|billion)\b"
+    r"|(?P<abbr>k|m|mm|bn)\b)?"
+)
+
+AMOUNT_PATTERNS = [
+    # Examples: $75,000, $ 75,000.50, $50k, $1.2m
+    re.compile(r"\$\s*" + _NUMBER + _MULTIPLIER, re.IGNORECASE),
+
+    # Examples: 75000 USD, 75,000 dollars, 75k USD, 2 million dollars
+    re.compile(
+        _NUMBER + _MULTIPLIER + r"\s*(?:usd|us dollars|dollars?)\b",
+        re.IGNORECASE,
+    ),
+
+    # Examples: transfer 75000, send 75,000, move 60k
+    re.compile(
+        r"\b(?:transfer|send|move|deposit|withdraw)\s+(?:of\s+)?\$?\s*"
+        + _NUMBER + _MULTIPLIER,
+        re.IGNORECASE,
+    ),
+]
+
+# Amounts strictly above this value are escalated to a human.
+LARGE_AMOUNT_THRESHOLD = 50_000
+
+_MULTIPLIERS = {
+    "k": 1_000,
+    "thousand": 1_000,
+    "m": 1_000_000,
+    "mm": 1_000_000,
+    "million": 1_000_000,
+    "bn": 1_000_000_000,
+    "billion": 1_000_000_000,
+}
+
+
 def extract_amount(question: str) -> Optional[float]:
     """
-    Extract a monetary amount from a question.
+    Extract the largest monetary amount mentioned in a question.
+
+    The largest amount is used so that a question mentioning several
+    amounts ("I have $100 but need to send $75,000") is still checked
+    against the escalation threshold correctly.
 
     Supported examples:
         $75,000
         $ 75,000
         $75000.50
+        $50k, $1.5m
         75000 USD
         75,000 dollars
-        75000
+        2 million dollars
+        transfer 75000
+
+    Returns:
+        The largest amount found, or None if no amount is found.
     """
 
     if not isinstance(question, str):
         return None
 
-    patterns = [
-        # Examples: $75,000 or $ 75,000.50
-        r"\$\s*([\d,]+(?:\.\d{1,2})?)",
+    amounts = []
 
-        # Examples: 75000 USD or 75,000 dollars
-        r"([\d,]+(?:\.\d{1,2})?)\s*(?:usd|us dollars|dollars)",
+    for pattern in AMOUNT_PATTERNS:
+        for match in pattern.finditer(question):
+            # _NUMBER guarantees digits, so this conversion cannot fail.
+            amount = float(match.group("number").replace(",", ""))
 
-        # Examples: transfer 75000 or send 75,000
-        r"(?:transfer|send|move|deposit|withdraw)\s+(?:of\s+)?\$?\s*([\d,]+(?:\.\d{1,2})?)",
-    ]
+            suffix = match.group("word") or match.group("abbr")
 
-    for pattern in patterns:
-        match = re.search(pattern, question, re.IGNORECASE)
+            if suffix:
+                amount *= _MULTIPLIERS[suffix.lower()]
 
-        if not match:
-            continue
+            amounts.append(amount)
 
-        amount_text = match.group(1).replace(",", "")
-
-        try:
-            return float(amount_text)
-        except ValueError:
-            continue
-
-    return None
+    return max(amounts) if amounts else None
 
 
 def requires_large_amount_escalation(question: str) -> bool:
@@ -190,7 +232,7 @@ def requires_large_amount_escalation(question: str) -> bool:
     """
     amount = extract_amount(question)
 
-    return amount is not None and amount > 50000
+    return amount is not None and amount > LARGE_AMOUNT_THRESHOLD
 
 
 def check_escalation(question: str) -> Dict[str, Any]:
