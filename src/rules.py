@@ -151,12 +151,14 @@ _MULTIPLIER = (
 )
 
 AMOUNT_PATTERNS = [
-    # Examples: $75,000, $ 75,000.50, $50k, $1.2m
-    re.compile(r"\$\s*" + _NUMBER + _MULTIPLIER, re.IGNORECASE),
+    # Examples: $75,000, $ 75,000.50, $50k, $1.2m, €75,000, £60k
+    re.compile(r"[$€£]\s*" + _NUMBER + _MULTIPLIER, re.IGNORECASE),
 
-    # Examples: 75000 USD, 75,000 dollars, 75k USD, 2 million dollars
+    # Examples: 75000 USD, 75,000 dollars, 75k USD, 2 million dollars,
+    # 75,000 EUR, 60k euros, 60,000 GBP, 60,000 pounds
     re.compile(
-        _NUMBER + _MULTIPLIER + r"\s*(?:usd|us dollars|dollars?)\b",
+        _NUMBER + _MULTIPLIER
+        + r"\s*(?:usd|us dollars|dollars?|eur|euros?|gbp|pounds?)\b",
         re.IGNORECASE,
     ),
 
@@ -168,7 +170,8 @@ AMOUNT_PATTERNS = [
     ),
 ]
 
-# Amounts strictly above this value are escalated to a human.
+# Amounts strictly above this value are escalated to a human. Euro and pound
+# amounts are compared at face value, without currency conversion.
 LARGE_AMOUNT_THRESHOLD = 50_000
 
 _MULTIPLIERS = {
@@ -195,8 +198,10 @@ def extract_amount(question: str) -> Optional[float]:
         $ 75,000
         $75000.50
         $50k, $1.5m
+        €75,000, £60k
         75000 USD
         75,000 dollars
+        75,000 EUR, 60,000 GBP
         2 million dollars
         transfer 75000
 
