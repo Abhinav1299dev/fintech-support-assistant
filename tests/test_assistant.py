@@ -108,6 +108,12 @@ def test_amount_extraction_without_amount():
         ("$50,000.01", 50_000.01),
         ("transfer 50,000.01", 50_000.01),
         ("$75,000.", 75_000.0),
+        ("\u20ac75,000", 75_000.0),
+        ("\u00a360k", 60_000.0),
+        ("75,000 EUR", 75_000.0),
+        ("60k euros", 60_000.0),
+        ("60,000 GBP", 60_000.0),
+        ("60,000 pounds", 60_000.0),
     ],
 )
 def test_amount_extraction_formats(text, expected):
@@ -149,6 +155,19 @@ def test_large_amount_is_escalated_when_smaller_amount_comes_first():
     )
 
     assert result["escalate"] is True
+
+
+def test_large_euro_amount_is_escalated():
+    result = check_escalation("Can I pay a supplier \u20ac75,000?")
+
+    assert result["escalate"] is True
+    assert "50,000" in result["reason"]
+
+
+def test_pound_amount_at_threshold_is_not_escalated():
+    result = check_escalation("Can I send \u00a350,000 to a supplier?")
+
+    assert result["escalate"] is False
 
 
 def test_complaint_detection():

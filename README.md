@@ -35,7 +35,7 @@ OpenAI model (retrieved FAQ entries only)
 Answer ──▶ JSONL audit log
 ```
 
-1. **Escalation rules** ([`src/rules.py`](src/rules.py)) check the question for complaint keywords, transaction-problem phrases and amounts. Amounts are recognised after a dollar sign (`$75,000`, `$75k`, `$1.5m`), before `USD` or `dollars` (`60,000 USD`, `2 million dollars`), or after a verb such as `transfer` or `send` (`transfer 75000`). When a question contains several amounts, the largest one is checked.
+1. **Escalation rules** ([`src/rules.py`](src/rules.py)) check the question for complaint keywords, transaction-problem phrases and amounts. Amounts are recognised after a dollar, euro or pound sign (`$75,000`, `$75k`, `$1.5m`, `€75,000`, `£60k`), before a currency word (`60,000 USD`, `2 million dollars`, `75,000 EUR`, `60,000 pounds`), or after a verb such as `transfer` or `send` (`transfer 75000`). When a question contains several amounts, the largest one is checked.
 2. **Retrieval** ([`src/retriever.py`](src/retriever.py)) parses `data/faq.md` into question/answer entries and scores them by keyword overlap with the customer's question, after removing stop words. An entry is used only if at least two meaningful words match, or if a single word makes up the whole question. Up to three entries are returned.
 3. **Generation** ([`src/assistant.py`](src/assistant.py)) sends the retrieved entries and the question to `gpt-5-mini` through the OpenAI Responses API, with a system prompt that forbids outside knowledge. If the API returns an error or an empty response, the best-matching FAQ answer is returned verbatim instead.
 4. **Logging** ([`src/logger.py`](src/logger.py)) appends one JSON object per exchange to `logs/exchanges.jsonl`.
@@ -136,7 +136,7 @@ Covered:
 
 - Retrieval is keyword-based, so some paraphrased questions are not matched and receive a refusal. [`FAILURE_ANALYSIS.md`](FAILURE_ANALYSIS.md) covers examples and proposes semantic retrieval with a confidence threshold.
 - Escalation rules are phrase lists. They can escalate a general question that contains a trigger phrase, and can miss problem descriptions worded differently.
-- Amount detection is built around dollar amounts. An amount in another currency is only checked when the number directly follows a verb such as `transfer` (`transfer 75000 EUR`); `€75,000` is not detected.
+- Amount detection covers dollars, euros and pounds, and compares every amount to the $50,000 threshold at face value, without currency conversion. Other currencies (for example `₹50,00,000` or `75,000 CHF`) are only checked when the number directly follows a verb such as `transfer`.
 - The audit log stores questions and answers as written, with no redaction, and the `/ask` endpoint has no authentication or rate limiting. Both would be needed before handling real customer data.
 
 ## License
